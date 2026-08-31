@@ -3,173 +3,122 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Parakh AI &middot; Payment Simulator</title>
+<title>Parakh Voice &middot; AI-Powered Impersonation Protection</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo">&#128737;</div>
+    <div class="logo">&#127904;</div>
     <div>
-      <div class="name">Parakh <span class="brand-hi">परख</span> AI</div>
-      <div class="tag">UPI Fraud-Intervention Engine &middot; Live Prototype</div>
+      <div class="name">PARAKH <span class="brand-hi">VOICE</span></div>
+      <div class="tag">AI-Powered Voice Impersonation Protection</div>
     </div>
   </div>
   <nav class="topnav">
-    <a href="index.html" class="active">Payment Simulator</a>
-    <a href="dashboard.html">Ops Dashboard</a>
-    <a href="#" class="docs-link">API Docs</a>
+    <a href="#overview" class="active" id="nav-overview">Overview</a>
+    <a href="#live" id="nav-live">Live Microphone</a>
+    <a href="#upload" id="nav-upload">Upload Recording</a>
+    <a href="#demo" id="nav-demo">Demo Cases</a>
+    <a href="dashboard.html">Security / Audit</a>
+    <a href="legacy-simulator.html" class="muted" style="opacity: 0.6;">Legacy Simulator</a>
   </nav>
-  <span class="badge-live"><span class="dot"></span>Engine Live</span>
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <span class="badge-demo" style="background: rgba(99,102,241,0.15); color: #818cf8; border: 1px solid rgba(99,102,241,0.3); padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;">DEMO MODE</span>
+    <span class="badge-live"><span class="dot"></span>Engine Live</span>
+    <button id="resetDemoBtn" class="btn ghost sm" style="font-size: 11px; padding: 4px 10px;" title="Reset temporary demo states">&#128260; Reset Demo</button>
+  </div>
 </header>
-
-<script>
-  window.PARAKH_API_BASE = window.PARAKH_API_BASE ||
-    new URLSearchParams(location.search).get("api") || "";
-  document.addEventListener("DOMContentLoaded", function () {
-    var a = document.querySelector(".docs-link");
-    if (a) a.href = (window.PARAKH_API_BASE || "") + "/docs";
-  });
-</script>
 
 <main>
   <div class="grid grid-main">
-
-    <!-- ================= LEFT : scenario + phone + call ================= -->
+    <!-- LEFT: Ingestion -->
     <section>
-      <div class="card">
-        <h2>&#128279; Attack Scenarios <span class="sub">pick a story, the phone plays it out</span></h2>
-        <div class="scenario-list" id="scenarioList"></div>
+      <!-- Overview Tab -->
+      <div class="card tab-content" id="tab-overview">
+        <h2>&#128075; Welcome to Parakh Voice</h2>
+        <div style="font-size: 13.5px; color: var(--text-2); line-height: 1.6;">
+          Select an ingestion method to begin voice-security analysis. 
+          Parakh Voice analyzes deepfake artifacts, speaker identity, and conversational pressure in real-time.
+        </div>
+        <div class="btn-row mt-16">
+          <button class="btn" onclick="document.getElementById('nav-live').click()">&#127908; Start Live Microphone</button>
+          <button class="btn ghost" onclick="document.getElementById('nav-upload').click()">&#128228; Upload Recording</button>
+          <button class="btn ghost" onclick="document.getElementById('nav-demo').click()">&#128194; Demo Cases</button>
+        </div>
+      </div>
+
+      <!-- Demo Cases Tab -->
+      <div class="card tab-content hidden" id="tab-demo">
+        <h2>&#128194; Demo Cases Library <span class="sub">predefined scenarios</span></h2>
+        <div style="font-size: 13.5px; color: var(--text-2); margin-bottom: 12px;">Select a demo scenario to analyze it through the voice intelligence pipeline.</div>
+        <div id="demo-cases-container" class="demo-grid">
+          <div style="text-align: center; color: var(--text-2); padding: 24px;">Loading demo cases...</div>
+        </div>
+      </div>
+
+      <!-- Live Mic Tab -->
+      <div class="card tab-content hidden" id="tab-live">
+        <h2>&#127908; Live Microphone <span class="sub">real-time streaming</span></h2>
+        <div class="ai-live-row flex-between" style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <button class="btn sm" id="micStartBtn">&#127908; Start Analysis</button>
+            <button class="btn red sm hidden" id="micStopBtn">&#128222; Stop</button>
+          </div>
+          <span class="muted" id="wsStatus">Disconnected</span>
+        </div>
+        <div class="ai-live-box mt-16" id="micVisBox" style="min-height: 120px; display: flex; align-items: center; justify-content: center; background: #111; border-radius: var(--radius-sm); position: relative; overflow: hidden;">
+          <div class="empty muted" id="micInactiveMsg">Microphone inactive.</div>
+          <canvas class="hidden" id="micCanvas" width="400" height="120" style="width: 100%; height: 100%;"></canvas>
+        </div>
+        <div class="flex-between mt-8" style="display:flex; justify-content:space-between; font-size:12px;">
+          <span class="muted" id="micTime">00:00</span>
+          <span class="muted" id="micMeta">Ready...</span>
+        </div>
+      </div>
+
+      <!-- Upload Tab -->
+      <div class="card tab-content hidden" id="tab-upload">
+        <h2>&#128228; Upload Recording <span class="sub">static file analysis</span></h2>
+        <div class="ai-live-row" style="display: flex; gap: 8px;">
+          <label class="file-pick" style="flex-grow: 1; border: 1px dashed var(--border-strong); padding: 12px; border-radius: var(--radius-sm); text-align: center; cursor: pointer; background: var(--bg-2);">
+            <input type="file" id="uploadAudioFile" accept="audio/wav,audio/mp3,audio/mpeg,audio/flac,audio/ogg" style="display:none;">
+            <span id="uploadFileLabel" style="color: var(--text-2); font-weight: 600;">&#128228; Choose recording (wav / mp3 / flac)</span>
+          </label>
+        </div>
+        <div class="btn-row mt-12" style="justify-content:flex-end;">
+            <button class="btn sm" id="uploadAudioBtn" disabled>&#128640; Analyze Recording</button>
+        </div>
+        <div class="muted mt-8 text-sm" id="uploadFileMeta">No file selected.</div>
+        <div class="ai-upload-status mt-16" id="uploadStatus"></div>
       </div>
 
       <div class="card mt-16">
-        <h2>&#128241; Payment Flow <span class="sub">simulated UPI app on a device</span></h2>
-        <div class="phone-stage">
-          <div class="phone">
-            <div class="notch"></div>
-            <div class="statusbar">
-              <span id="phoneTime">09:41</span>
-              <span>&#128241; &#128268; &#9878; 92%</span>
+         <h2>&#128203; Call / Analysis Summary</h2>
+         <div id="summaryPanel">
+            <div class="empty" id="summaryEmpty">No active session.</div>
+            <div id="summaryContent" class="hidden text-sm" style="font-size: 13px; color: var(--text-2); line-height:1.7;">
+                <div><b>Session ID:</b> <span id="sumSessionId"></span></div>
+                <div><b>Input Type:</b> <span id="sumInputType"></span></div>
+                <div><b>Timestamp:</b> <span id="sumTimestamp"></span></div>
+                <div><b>Status:</b> <span id="sumStatus"></span></div>
             </div>
-            <div class="screen">
-              <div class="app-header">
-                <div class="avatar" id="appAvatar">R</div>
-                <div class="who"><b id="appPayee">Ramesh Kumar</b><span id="appPayeeSub">UPI ID &middot; ramesh@okhdfc</span></div>
-                <div>&#8942;</div>
-              </div>
-              <div class="amount-box">
-                <div class="lbl">Amount</div>
-                <div class="amount" id="appAmount">&#8377;98,000</div>
-                <div class="approx" id="appApprox">~ 65x your usual payment</div>
-              </div>
-              <div class="balance-chip">
-                <span>&#128176; Balance</span>
-                <b id="appBalance">&#8377;1,00,000</b>
-              </div>
-              <button class="pay-btn" id="payBtn">&#128176; Pay &#8377;98,000</button>
-              <div class="pay-hint" id="payHint">Press pay to trigger real-time risk scoring</div>
-
-              <div id="phoneStatus" class="phone-status hidden">
-                <span class="spinner"></span><span>Analyzing transaction...</span>
-              </div>
-              <div id="phoneResult"></div>
-
-              <!-- call overlay -->
-              <div id="callOverlay" class="call-overlay hidden">
-                <div class="call-avatar" id="callAvatar">&#128100;</div>
-                <div class="call-who">
-                  <b id="callName">Unknown Caller</b>
-                  <span id="callNumber">+91 &middot;&middot;&middot; &middot;&middot; 5 &middot; 2 &middot;&middot;</span>
-                </div>
-                <div>
-                  <div class="call-timer" id="callTimer">00:00</div>
-                  <div class="call-tags">
-                    <span class="call-tag danger" id="tagShare">&#128105;&#8205;&#128187; Screen share</span>
-                    <span class="call-tag warn" id="tagUnknown">&#10067; Not in contacts</span>
-                    <span class="call-tag warn" id="tagVideo">&#128249; Video</span>
-                  </div>
-                </div>
-                <div class="call-actions">
-                  <button class="btn sm ghost" id="callVerify">&#129302; "Verify your identity" &rarr;</button>
-                  <div class="call-controls">
-                    <button class="call-btn dim" id="callMic" title="mute">&#127908;</button>
-                    <button class="call-btn red" id="callEnd">&#128222;</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="note mt-16">&#128161; Phone state is simulated from the selected scenario: incoming call, screen-share flag, and caller identity feed the engine's call-context signals.</div>
-      </div>
-
-      <div class="card mt-16">
-        <h2>&#128172; Live Conversation <span class="sub">urgency is analyzed from the transcript</span></h2>
-        <div class="chat" id="chatBox"></div>
-        <div class="urgency-meter">
-          <div class="head"><span>Conversational pressure</span><b id="urgencyPct">0%</b></div>
-          <div class="urgency-bar"><div class="urgency-fill" id="urgencyFill"></div></div>
-          <div class="urgency-terms" id="urgencyTerms"></div>
-        </div>
-        <div class="voice-box hidden" id="voiceBox">
-          <div class="head">
-            <b>&#127911; Voice-clone indicator <span class="muted">(simulated acoustic model)</span></b>
-            <span class="band-pill" id="voiceBand">--</span>
-          </div>
-          <div class="waveform" id="waveform"></div>
-          <div class="voice-detail" id="voiceDetail"></div>
-        </div>
-      </div>
-
-      <div class="card mt-16" id="voiceAppCard">
-        <h2>&#127904; PARAKH VOICE <span class="sub">Audio Ingestion Layer MVP</span></h2>
-        
-        <div class="ai-tabs">
-          <button class="ai-tab active" data-tab="live">&#127908; LIVE MICROPHONE</button>
-          <button class="ai-tab" data-tab="upload">&#128228; UPLOAD RECORDING</button>
-        </div>
-
-        <div class="ai-panel" id="tab-live">
-          <div class="ai-live-row" style="display: flex; justify-content: space-between; align-items: center;">
-            <div>
-              <button class="btn sm" id="micStartBtn">&#127908; Start Microphone</button>
-              <button class="btn red sm hidden" id="micStopBtn">&#128222; Stop Microphone</button>
-            </div>
-            <span class="muted" id="wsStatus">WebSocket: Disconnected</span>
-          </div>
-          <div class="ai-live-box mt-12" id="micVisBox" style="min-height: 80px; display: flex; align-items: center; justify-content: center; background: #111;">
-            <div class="empty muted" id="micInactiveMsg">Microphone inactive.</div>
-            <div class="waveform hidden" id="micWaveform" style="width: 100%;"></div>
-          </div>
-          <div class="ai-live-verdict mt-8" id="micMeta">
-            <span class="muted">Ready to capture audio...</span>
-          </div>
-        </div>
-
-        <div class="ai-panel hidden" id="tab-upload">
-          <div class="ai-live-row" style="display: flex; gap: 8px;">
-            <label class="file-pick" style="flex-grow: 1;">
-              <input type="file" id="uploadAudioFile" accept="audio/wav,audio/mp3,audio/mpeg,audio/flac,audio/ogg">
-              <span id="uploadFileLabel">&#128228; Choose recording (wav / mp3 / flac)</span>
-            </label>
-            <button class="btn sm" id="uploadAudioBtn" disabled>&#128640; Process Audio</button>
-          </div>
-          <div class="muted mt-8" id="uploadFileMeta">No file selected.</div>
-          <div class="ai-upload-status mt-8" id="uploadStatus"></div>
-        </div>
-
-        <div class="ai-result hidden" id="voiceAppResult"></div>
+         </div>
       </div>
     </section>
 
-    <!-- ================= RIGHT : engine analysis ================= -->
+    <!-- RIGHT: Analysis Dashboard -->
     <section>
       <div class="card" id="resultCard">
-        <h2>&#129513; Live Risk Assessment <span class="sub">explainable, per-feature</span></h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px">
+          <h2 style="margin:0">&#129513; Overall Impersonation Risk</h2>
+          <div id="attackTypeBadge" class="hidden"></div>
+        </div>
+        
         <div class="empty" id="resultEmpty">
-          No transaction analyzed yet.<br>
-          <span class="muted">Pick a scenario and press Pay — the engine scores it in milliseconds.</span>
+          Waiting for audio input...<br>
+          <span class="muted">Start the microphone or upload a recording to see analysis.</span>
         </div>
 
         <div class="risk-area hidden" id="riskArea">
@@ -182,70 +131,81 @@
               <div><div class="num" id="scoreVal">0</div><small>risk / 100</small></div>
             </div>
           </div>
-          <div class="risk-side">
-            <div class="risk-level" id="levelText">WAITING</div>
-            <span class="risk-tag low" id="levelTag">NO SCAN</span>
-            <div class="verdict-msg" id="verdictMsg">Score a transaction to see the decision verdict.</div>
+          <div class="risk-side" style="margin-left: 20px;">
+            <div class="risk-level" id="levelText" style="font-size: 24px; font-weight: 800;">WAITING</div>
+            <div class="verdict-msg mt-8" id="verdictMsg" style="color: var(--text-2); font-size: 13px;"></div>
           </div>
         </div>
 
-        <div id="interventionPanel" class="mt-16"></div>
+        <!-- Narrative Summary (Judge Friendly) -->
+        <div id="narrativePanel" class="mt-16 hidden" style="background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px;">
+          <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent); margin-bottom: 8px;">Executive Summary</div>
+          <div style="margin-bottom: 8px;"><b style="color: var(--text);">WHAT HAPPENED:</b> <span id="narrativeWhat" style="color: var(--text-2); font-size: 13px;"></span></div>
+          <div style="margin-bottom: 8px;"><b style="color: var(--text);">WHY SUSPICIOUS:</b> <span id="narrativeWhy" style="color: var(--text-2); font-size: 13px;"></span></div>
+          <div><b style="color: var(--text);">WHAT TO DO:</b> <span id="narrativeAction" style="color: var(--text-2); font-size: 13px;"></span></div>
+        </div>
 
-        <div id="featurePanel" class="hidden mt-16">
-          <div class="grid grid-2">
-            <div>
-              <div class="section-label">Feature contribution</div>
-              <div id="breakdown"></div>
+        <div id="interventionPanel" class="mt-16 hidden">
+           <div class="section-label">Recommended Action</div>
+           <div id="interventionState" class="banner" style="padding: 12px; border-radius: var(--radius-sm); font-weight:600;">
+              Waiting for analysis...
+           </div>
+        </div>
+
+        <!-- Technical Deep Dive Accordion -->
+        <details id="techDetailsSection" class="mt-16 hidden" style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; background: var(--bg-2);">
+          <summary style="cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-2);">
+            &#128300; Technical Evidence Deep Dive (AI Models & DSP)
+          </summary>
+          <div id="evidenceGrid" class="mt-12">
+            <div class="grid grid-2">
+              <!-- Voice Auth -->
+              <div class="card" id="cardVoice" style="padding: 14px; background: var(--bg);">
+                 <div style="display:flex; justify-content:space-between; font-size: 12px;"><b>&#129302; Voice Authenticity (AASIST-L)</b> <span id="vAuthIcon"></span></div>
+                 <div class="mt-8" id="vAuthText" style="font-size: 11px; color: var(--text-2);">WARMING UP</div>
+                 <div class="progress-bar mt-8" style="height: 5px; background: var(--border); border-radius: 3px; overflow: hidden;"><div id="vAuthBar" style="width:0%; height:100%; background: var(--accent); transition: width 0.3s;"></div></div>
+              </div>
+              <!-- Speaker Ver -->
+              <div class="card" id="cardSpeaker" style="padding: 14px; background: var(--bg);">
+                 <div style="display:flex; justify-content:space-between; font-size: 12px;"><b>&#128100; Speaker Auth (ECAPA-TDNN)</b> <span id="spkIcon"></span></div>
+                 <div class="mt-8" id="spkText" style="font-size: 11px; color: var(--text-2);">Waiting...</div>
+                 <div class="progress-bar mt-8" style="height: 5px; background: var(--border); border-radius: 3px; overflow: hidden;"><div id="spkBar" style="width:0%; height:100%; background: var(--accent); transition: width 0.3s;"></div></div>
+              </div>
             </div>
-            <div>
-              <div class="section-label">Signal profile</div>
-              <div class="radar-wrap"><svg id="radar" width="210" height="210" viewBox="0 0 210 210"></svg></div>
-              <div class="radar-legend" id="radarLegend"></div>
+            <div class="card mt-12" id="cardProsody" style="padding: 14px; background: var(--bg);">
+               <div style="font-size: 12px;"><b>&#128200; DSP Prosody & Spectral Features</b></div>
+               <div class="mt-8" id="prosodyText" style="font-size: 11.5px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 8px;">
+                  Waiting...
+               </div>
             </div>
           </div>
+        </details>
+
+        <!-- Transcript / Context Area -->
+        <div id="transcriptArea" class="mt-24 hidden">
+          <div class="section-label" style="display:flex; justify-content:space-between;">
+             <span>&#128172; ASR Transcript & Context Extraction</span>
+             <span id="asrStatusBadge" style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: var(--bg-2);">READY</span>
+          </div>
+          <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; background: var(--bg-2); min-height: 40px; margin-bottom: 8px;">
+             <div id="asrTranscriptText" style="font-size: 13px; color: var(--text-2); font-style: italic; white-space: pre-wrap;">No speech detected yet...</div>
+          </div>
+          <div id="asrContextTags" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
         </div>
 
         <div id="expPanel" class="hidden mt-16">
-          <div class="section-label">Why this score?</div>
-          <ul class="exp-list" id="expList"></ul>
-        </div>
-
-        <div id="metaPanel" class="hidden mt-16">
-          <div class="section-label">Evidence &amp; secure channel</div>
-          <div class="chain" id="evidenceChain"></div>
-          <div id="alertStrip" class="mt-12"></div>
-          <button class="btn sm ghost mt-16" id="btnReport">&#128203; Generate Incident Report</button>
-        </div>
-      </div>
-
-      <div class="card mt-16">
-        <h2>&#128274; Verification Flow <span class="sub">proportionate steps after scoring</span></h2>
-        <div id="flowArea">
-          <div class="empty">Run a payment first — the required verification steps appear here.</div>
-        </div>
-        <div class="flex-between mt-12">
-          <span class="muted" id="flowStatus">No active transaction.</span>
+          <div class="section-label">Detailed Signal Contributions</div>
+          <ul class="exp-list" id="expList" style="list-style: none; padding: 0; font-size: 13px; color: var(--text-2);"></ul>
         </div>
       </div>
     </section>
   </div>
 </main>
 
-<footer>Parakh (परख) AI prototype &middot; synthetic/simulated data &middot; not a production system &middot; <span id="txnFooter"></span></footer>
+<footer>Parakh Voice MVP &middot; SIH Presentation Environment</footer>
 <div class="toast" id="toast"></div>
 
-<div class="modal-backdrop hidden" id="modalBackdrop">
-  <div class="modal">
-    <h3>&#128203; Incident Report Assistant</h3>
-    <div class="m-sub">Pre-filled cybercrime complaint drafted from preserved evidence (hash-chained, tamper-evident).</div>
-    <div class="report-box" id="reportBox"></div>
-    <div class="btn-row">
-      <button class="btn" id="btnCopyReport">&#128203; Copy Report</button>
-      <button class="btn ghost" id="btnCloseModal">Close</button>
-    </div>
-  </div>
-</div>
-
-<script src="js/simulator.js"></script>
+<script src="js/voice-app.js"></script>
 </body>
 </html>
+

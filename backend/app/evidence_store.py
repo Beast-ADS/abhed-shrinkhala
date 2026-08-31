@@ -30,7 +30,7 @@ class EvidenceStore:
         canonical = json.dumps(payload, sort_keys=True, default=str)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def append(self, entry_type: str, payload: Dict[str, Any], parent_txn_id: Optional[str] = None) -> Dict[str, Any]:
+    async def append(self, entry_type: str, payload: Dict[str, Any], parent_txn_id: Optional[str] = None) -> Dict[str, Any]:
         prev_hash = self.chain[-1]["hash"] if self.chain else ("0" * 64)
         entry = {
             "entry_id": str(uuid.uuid4()),
@@ -43,6 +43,24 @@ class EvidenceStore:
         entry["hash"] = self._hash_entry(entry)
         self.chain.append(entry)
         self._save()
+        
+        from .database import get_db
+        db = get_db()
+        if db is not None:
+            try:
+                await db.audit_events.insert_one({
+                    "entry_id": entry["entry_id"],
+                    "session_id": entry["txn_id"],
+                    "entry_type": entry["entry_type"],
+                    "timestamp": entry["timestamp"],
+                    "actor": "PARAKH_POLICY_ENGINE",
+                    "payload": entry["payload"],
+                    "prev_hash": entry["prev_hash"],
+                    "hash": entry["hash"]
+                })
+            except Exception:
+                pass
+                
         return entry
 
     def verify_chain(self) -> Dict[str, Any]:

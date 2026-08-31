@@ -23,6 +23,37 @@ class AudioSessionStatus(str, Enum):
     error = "error"
 
 
+class InterventionState(str, Enum):
+    normal = "normal"
+    warning = "warning"
+    step_up_pending = "step_up_pending"
+    verified = "verified"
+    blocked = "blocked"
+    escalated = "escalated"
+    cancelled = "cancelled"
+
+
+class SensitiveActionCategory(str, Enum):
+    fund_transfer = "fund_transfer"
+    otp_request = "otp_request"
+    credential_request = "credential_request"
+    password_reset = "password_reset"
+    privileged_approval = "privileged_approval"
+    sensitive_information_disclosure = "sensitive_information_disclosure"
+    account_change = "account_change"
+    generic_high_risk_request = "generic_high_risk_request"
+    none = "none"
+
+
+class VerificationMethod(str, Enum):
+    trusted_callback = "trusted_callback"
+    registered_contact = "registered_contact"
+    otp = "otp"
+    supervisor_approval = "supervisor_approval"
+    known_channel_verification = "known_channel_verification"
+    none = "none"
+
+
 class DeviceContext(BaseModel):
     device_changed: bool = Field(default=False, description="New device used in last 24h")
     rooted_or_emulator: bool = Field(default=False)
@@ -128,6 +159,24 @@ class ScoreResponse(BaseModel):
     llm_opinion: Optional[Dict[str, Any]] = None
 
 
+class InterventionRequest(BaseModel):
+    session_id: str
+    requested_action: SensitiveActionCategory = SensitiveActionCategory.none
+    user_action: Optional[str] = None
+    verification_result: Optional[VerificationMethod] = None
+    policy_override: Optional[Dict[str, Any]] = None
+
+
+class InterventionResponse(BaseModel):
+    allowed: bool
+    intervention_state: InterventionState
+    required_verification: Optional[List[VerificationMethod]] = None
+    recommended_action: str
+    risk_level: str
+    risk_score: float
+    reason: str
+
+
 class SessionStartRequest(BaseModel):
     caller_id: str
     callee_id: str
@@ -176,9 +225,33 @@ class VadMetrics(BaseModel):
     silence_ratio: float
 
 class SpectralFeatures(BaseModel):
-    spectral_centroid: float
-    spectral_rolloff: float
-    zero_crossing_rate: float
+    spectral_centroid: float = 0.0
+    spectral_centroid_hz: float = 0.0
+    spectral_rolloff: float = 0.0
+    spectral_rolloff_hz: float = 0.0
+    spectral_flux: float = 0.0
+    zero_crossing_rate: float = 0.0
+    hf_energy_ratio: float = 0.0
+    hf_energy_ratio_above_4khz: float = 0.0
+    mfcc_summary: Optional[List[float]] = None
+    mfcc_distance_from_baseline: Optional[float] = None
+
+
+class ProsodyFeatures(BaseModel):
+    f0_mean_hz: Optional[float] = None
+    f0_variance: Optional[float] = None
+    pitch_stability_score: Optional[float] = None
+    jitter: Optional[float] = None
+    jitter_local: Optional[float] = None
+    shimmer: Optional[float] = None
+    shimmer_local: Optional[float] = None
+    speaking_rate: Optional[float] = None
+    speaking_rate_syllables_per_sec: Optional[float] = None
+    pause_count: int = 0
+    unnatural_pause_count: int = 0
+    energy_dynamic_range_db: float = 0.0
+    prosody_anomaly_score: Optional[float] = None
+
 
 class CanonicalAudio(BaseModel):
     session_id: Optional[str] = None
@@ -192,9 +265,53 @@ class CanonicalAudio(BaseModel):
     quality: QualityMetrics
     vad: VadMetrics
     spectral: SpectralFeatures
+    prosody: Optional[ProsodyFeatures] = None
     source_type: str = "unknown"
 
     model_config = {"arbitrary_types_allowed": True}
+
+class VerificationStatus(str, Enum):
+    verified = "verified"
+    mismatch = "mismatch"
+    insufficient_quality = "insufficient_quality"
+    no_profile = "no_profile"
+
+
+class SpeakerVerificationResult(BaseModel):
+    claimed_speaker_id: str
+    enrolled_profile_available: bool
+    cosine_similarity: Optional[float] = None
+    verification_threshold: float = 0.65
+    is_match: bool = False
+    model_name: str = "ECAPA-TDNN (ONNX)"
+    embedding_dimensions: int = 192
+    inference_latency_ms: float = 0.0
+    verification_status: VerificationStatus
+
+
+class SpeakerProfile(BaseModel):
+    profile_id: str
+    speaker_id: str
+    speaker_name: str
+    embedding: Any  # np.ndarray
+    embedding_model: str = "ECAPA-TDNN (ONNX)"
+    embedding_dimensions: int = 192
+    sample_duration_sec: float
+    audio_quality: QualityMetrics
+    enrollment_timestamp: float
+    consent_confirmed: bool
+    status: str = "active"
+
+    model_config = {"arbitrary_types_allowed": True}
+
+
+class VoiceImpersonationContext(BaseModel):
+    session_id: str
+    deepfake_result: Optional[DeepfakeResult] = None
+    speaker_result: Optional[SpeakerVerificationResult] = None
+    prosody_features: Optional[ProsodyFeatures] = None
+    spectral_features: Optional[SpectralFeatures] = None
+    text_context: Optional[str] = None
 
 
 class AudioSessionState(BaseModel):
@@ -207,3 +324,128 @@ class AudioSessionState(BaseModel):
     start_time_ms: float = 0.0
 
     model_config = {"arbitrary_types_allowed": True}
+
+
+class AttackType(str, Enum):
+    GENUINE_CALL = "GENUINE_CALL"
+    VOICE_CLONING = "VOICE_CLONING"
+    HUMAN_IMPERSONATION = "HUMAN_IMPERSONATION"
+    BANK_OFFICER_IMPERSONATION = "BANK_OFFICER_IMPERSONATION"
+    DIGITAL_ARREST = "DIGITAL_ARREST"
+    FAMILY_EMERGENCY = "FAMILY_EMERGENCY"
+    EXECUTIVE_IMPERSONATION = "EXECUTIVE_IMPERSONATION"
+    OTP_CREDENTIAL_SCAM = "OTP_CREDENTIAL_SCAM"
+    VOICE_CLONE_SOCIAL_ENGINEERING = "VOICE_CLONE_SOCIAL_ENGINEERING"
+    UNKNOWN_SUSPICIOUS = "UNKNOWN_SUSPICIOUS"
+
+
+class EvidenceItem(BaseModel):
+    signal: str
+    value: float
+    reason: str
+
+
+class AttackClassificationResult(BaseModel):
+    primary_attack_type: AttackType
+    secondary_indicators: List[str] = Field(default_factory=list)
+    confidence: Optional[float] = None
+    classification_confidence: Optional[str] = None
+    evidence: List[EvidenceItem] = Field(default_factory=list)
+
+
+# MongoDB Persistence Models
+
+class SpeakerDB(BaseModel):
+    speaker_id: str
+    organization_id: Optional[str] = None
+    full_name: Optional[str] = None
+    phone_number_hash: Optional[str] = None
+    enrollment_status: str = "enrolled"
+    consent_record: Optional[Dict[str, Any]] = None
+    created_at: str
+    updated_at: str
+
+class SpeakerProfileDB(BaseModel):
+    profile_id: str
+    speaker_id: str
+    embedding_model: str
+    vector_dimensions: int
+    embedding_vector: List[float]
+    baseline_prosody: Optional[Dict[str, float]] = None
+    sample_duration_seconds: float
+    sample_snr_db: float
+    status: str = "active"
+    created_at: str
+    revoked_at: Optional[str] = None
+
+class SessionDB(BaseModel):
+    session_id: str
+    caller_id: Optional[str] = None
+    callee_id: Optional[str] = None
+    claimed_speaker_id: Optional[str] = None
+    channel: str = "telecom_voip"
+    status: str = "active"
+    max_risk_score: float = 0.0
+    peak_risk_level: str = "low"
+    threat_state: Optional[str] = None
+    intervention_state: Optional[str] = None
+    context: Optional[Dict[str, Any]] = None
+    started_at: str
+    ended_at: Optional[str] = None
+    total_duration_sec: float = 0.0
+    total_windows_analyzed: int = 0
+
+class VoiceAnalysisDB(BaseModel):
+    session_id: str
+    window_index: int
+    window_start_ms: int
+    window_end_ms: int
+    vad_active: bool
+    deepfake: Optional[Dict[str, Any]] = None
+    speaker_verification: Optional[Dict[str, Any]] = None
+    prosody: Optional[Dict[str, Any]] = None
+    spectral: Optional[Dict[str, Any]] = None
+    created_at: str
+
+class RiskEventDB(BaseModel):
+    event_id: str
+    session_id: str
+    timestamp: str
+    risk_score: float
+    risk_level: str
+    threat_state: Optional[str] = None
+    decision_action: str
+    feature_contributions: List[Dict[str, Any]]
+    explanations: List[str]
+
+class AlertDB(BaseModel):
+    alert_id: str
+    session_id: str
+    event_type: str
+    risk_level: str
+    risk_score: float
+    summary: str
+    payload: Dict[str, Any]
+    signature: str
+    hmac_key_id: str
+    delivery_status: str
+    delivered_at: str
+
+class AuditEventDB(BaseModel):
+    entry_id: str
+    session_id: Optional[str] = None
+    entry_type: str
+    timestamp: str
+    actor: str
+    payload: Dict[str, Any]
+    prev_hash: str
+    hash: str
+
+class PolicyDB(BaseModel):
+    policy_name: str
+    is_default: bool = False
+    weights: Dict[str, float]
+    thresholds: Dict[str, float]
+    speaker_verification_threshold: float
+    voice_cloning_sensitivity: float
+    updated_at: str

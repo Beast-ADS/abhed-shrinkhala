@@ -24,6 +24,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
+# pyrefly: ignore [missing-import]
 import httpx
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"

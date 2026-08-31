@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 from typing import Dict, Any
@@ -17,6 +18,18 @@ DEFAULT_POLICY: Dict[str, Any] = {
         "high": 75.0,
         "critical": 85.0,
     },
+    "voice_thresholds": {
+        "low": 0.0,
+        "medium": 30.0,
+        "high": 55.0,
+        "critical": 75.0,
+    },
+    "voice_weights": {
+        "deepfake": 0.35,
+        "speaker": 0.30,
+        "context": 0.20,
+        "prosody": 0.15,
+    },
     "holds": {
         "high_hours": 2.0,
         "critical_hours": 24.0,
@@ -32,11 +45,11 @@ DEFAULT_POLICY: Dict[str, Any] = {
     "social_engineering_bonus": 12.0,
     "alerts": {
         "min_level": "high",
-        "hmac_key": "dev-bank-alert-key-change-me",
+        "hmac_key": os.getenv("HMAC_KEY", "dev-bank-alert-key-change-me"),
     },
 }
 
-POLICY_KEYS = {"thresholds", "holds", "verification_threshold", "cooling_off_threshold", "hard_block_threshold", "voice_risk_weight_cap", "urgent_critical_bonus", "pattern_bonus", "signature_bonus", "voice_pressure_bonus", "social_engineering_bonus", "alerts"}
+POLICY_KEYS = {"thresholds", "voice_thresholds", "voice_weights", "holds", "verification_threshold", "cooling_off_threshold", "hard_block_threshold", "voice_risk_weight_cap", "urgent_critical_bonus", "pattern_bonus", "signature_bonus", "voice_pressure_bonus", "social_engineering_bonus", "alerts", "interventions", "critical_action"}
 
 MESSAGES = {
     "en": {

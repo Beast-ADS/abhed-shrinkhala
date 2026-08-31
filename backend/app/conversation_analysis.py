@@ -248,7 +248,10 @@ def _scan_cues(text: str, lang: str) -> Dict[str, List[str]]:
                     hits.append(term)
         else:
             for term in terms:
-                if term.lower() in norm:
+                if len(term) <= 3:
+                    if re.search(r"\b" + re.escape(term.lower()) + r"\b", norm):
+                        hits.append(term)
+                elif term.lower() in norm:
                     hits.append(term)
         if hits:
             found[cat] = list(dict.fromkeys(hits))

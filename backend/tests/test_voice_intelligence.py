@@ -88,26 +88,26 @@ def test_inference_mocked(dummy_canonical_audio):
     mock_input = mock.MagicMock()
     mock_input.name = "input"
     mock_session.get_inputs.return_value = [mock_input]
-    # Return logits where spoof (index 0) is higher
-    mock_session.run.return_value = [np.array([[2.0, -1.0]], dtype=np.float32)]
+    # Return logits where spoof (index 1) is higher
+    mock_session.run.return_value = [np.array([[-1.0, 2.0]], dtype=np.float32)]
     engine.session = mock_session
-    
+
     # Force buffer to be full
     engine.buffers["test_inf"] = np.zeros(64600, dtype=np.float32)
-    
+
     res = engine.process_window("test_inf", dummy_canonical_audio)
-    
+
     assert res.detector_status == DetectorStatus.analyzed
     assert res.spoof_score > 0.9  # e^2 / (e^2 + e^-1) > 0.95
     assert res.smoothed_spoof_score == res.spoof_score
-    
-    # Second inference with genuine (index 1) higher
-    mock_session.run.return_value = [np.array([[-2.0, 1.0]], dtype=np.float32)]
+
+    # Second window, genuine (index 0) higher
+    mock_session.run.return_value = [np.array([[2.0, -1.0]], dtype=np.float32)]
     res2 = engine.process_window("test_inf", dummy_canonical_audio)
-    
+
     assert res2.detector_status == DetectorStatus.analyzed
     assert res2.spoof_score < 0.1
-    # EMA smoothing: 0.5 * new + 0.5 * old
+    # Check EMA (0.5 * ~0.05 + 0.5 * ~0.95 = ~0.5)
     assert 0.4 < res2.smoothed_spoof_score < 0.6
 
 @pytest.mark.skipif(not os.path.exists("backend/models/aasist-l.onnx"), reason="Real model not found")

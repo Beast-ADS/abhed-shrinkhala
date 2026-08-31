@@ -4,6 +4,7 @@ from app.evidence_store import EvidenceStore
 from app.bank_alert import BankAlertClient
 import tempfile
 from pathlib import Path
+import pytest
 
 
 def test_urgency_english():
@@ -37,20 +38,22 @@ def test_voice_not_overclaiming():
     assert result["verdict"] == "inconclusive"
 
 
-def test_evidence_chain_integrity():
+@pytest.mark.asyncio
+async def test_evidence_chain_integrity():
     with tempfile.TemporaryDirectory() as tmp:
         store = EvidenceStore(Path(tmp) / "chain.json")
-        e1 = store.append("intervention", {"score": 90}, "TXN-1")
-        e2 = store.append("override", {"reason": "test"}, "TXN-1")
+        e1 = await store.append("intervention", {"score": 90}, "TXN-1")
+        e2 = await store.append("override", {"reason": "test"}, "TXN-1")
         assert store.verify_chain()["verified"] is True
         assert e2["prev_hash"] == e1["hash"]
         store.chain[0]["payload"]["score"] = 10
         assert store.verify_chain()["verified"] is False
 
 
-def test_bank_alert_signature():
+@pytest.mark.asyncio
+async def test_bank_alert_signature():
     client = BankAlertClient(hmac_key="test-key")
-    record = client.send_alert("TXN-1", "critical", 95.0, "Digital arrest scam")
+    record = await client.send_alert("TXN-1", "critical", 95.0, "Digital arrest scam")
     assert client.verify_signature(record) is True
     record["payload"]["risk_score"] = 1.0
     assert client.verify_signature(record) is False

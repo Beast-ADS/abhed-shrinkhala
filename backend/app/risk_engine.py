@@ -24,17 +24,23 @@ class FeatureContribution:
 class RiskResult:
     score: float
     level: str
+    action: Optional[str] = None
     contributions: List[FeatureContribution] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     explanation: List[str] = field(default_factory=list)
+    signal_status: Dict[str, str] = field(default_factory=dict)
+    attack_classification: Optional[Any] = None
 
     def as_dict(self) -> Dict[str, Any]:
         return {
             "score": round(self.score, 2),
             "level": self.level,
+            "action": self.action,
             "contributions": [c.as_dict() for c in self.contributions],
             "warnings": self.warnings,
             "explanation": self.explanation,
+            "signal_status": self.signal_status,
+            "attack_classification": self.attack_classification.model_dump() if hasattr(self.attack_classification, "model_dump") else self.attack_classification,
         }
 
 
@@ -53,6 +59,7 @@ class RiskEngine:
 
     def __init__(self, policy: Optional[Dict[str, Any]] = None):
         self.policy = policy or {}
+        self.session_history: Dict[str, float] = {}
 
     def _thresholds(self) -> Dict[str, float]:
         return self.policy.get("thresholds", {"low": 30.0, "medium": 55.0, "high": 75.0, "critical": 85.0})
@@ -174,6 +181,184 @@ class RiskEngine:
         explanation.append(f"Base score after sensitivity adjustment: {score:.1f}")
 
         return RiskResult(score=self._round_score(score), level=level, contributions=contributions, warnings=warnings, explanation=explanation)
+
+    def _level_for_voice(self, score: float) -> str:
+        t = self.policy.get("voice_thresholds", {"low": 0.0, "medium": 30.0, "high": 55.0, "critical": 75.0})
+        if score >= t["critical"]:
+            return "critical"
+        if score >= t["high"]:
+            return "high"
+        if score >= t["medium"]:
+            return "medium"
+        return "low"
+
+    def score_voice_impersonation(self, context) -> RiskResult:
+        contributions: List[FeatureContribution] = []
+        warnings: List[str] = []
+        explanation: List[str] = []
+        signal_status: Dict[str, str] = {}
+
+        weights = self.policy.get("voice_weights", {
+            "deepfake": 0.35,
+            "speaker": 0.30,
+            "context": 0.20,
+            "prosody": 0.15,
+        })
+        
+        available_signals = {}
+        
+        # Deepfake
+        df = context.deepfake_result
+        if df is None:
+            signal_status["deepfake"] = "unavailable"
+        elif df.detector_status.value == "warming_up":
+            signal_status["deepfake"] = "warming_up"
+        elif df.detector_status.value in ["error", "skipped_quality", "skipped_silence"]:
+            signal_status["deepfake"] = "unavailable"
+        else:
+            signal_status["deepfake"] = "available"
+            available_signals["deepfake"] = df.spoof_score or 0.0
+
+        # Speaker
+        spk = context.speaker_result
+        if spk is None:
+            signal_status["speaker"] = "unavailable"
+        elif spk.verification_status.value == "no_profile":
+            signal_status["speaker"] = "no_profile"
+        elif spk.verification_status.value == "insufficient_quality":
+            signal_status["speaker"] = "insufficient_quality"
+        elif spk.verification_status.value == "error":
+            signal_status["speaker"] = "unavailable"
+        else:
+            signal_status["speaker"] = "available"
+            sim = spk.cosine_similarity if spk.cosine_similarity is not None else 0.0
+            mismatch_score = self._clamp(1.0 - sim, 0.0, 1.0)
+            available_signals["speaker"] = mismatch_score
+
+        # Prosody
+        prs = context.prosody_features
+        if prs is None or prs.prosody_anomaly_score is None:
+            signal_status["prosody"] = "unavailable"
+        else:
+            signal_status["prosody"] = "available"
+            available_signals["prosody"] = prs.prosody_anomaly_score
+            
+        # Context
+        urgency_value = 0.0
+        if context.text_context:
+            urgency_value, urgency_reason = self._urgency(context.text_context)
+            if urgency_value > 0.0:
+                signal_status["context"] = "available"
+                available_signals["context"] = urgency_value
+            else:
+                signal_status["context"] = "available"
+                available_signals["context"] = 0.0
+        else:
+            signal_status["context"] = "unavailable"
+
+        total_avail_weight = sum(weights[k] for k in available_signals.keys())
+        if total_avail_weight > 0:
+            norm_weights = {k: weights[k] / total_avail_weight for k in available_signals.keys()}
+        else:
+            norm_weights = {}
+
+        raw_score = 0.0
+        
+        df_val = available_signals.get("deepfake", 0.0)
+        spk_val = available_signals.get("speaker", 0.0)
+        prs_val = available_signals.get("prosody", 0.0)
+        ctx_val = available_signals.get("context", 0.0)
+        
+        if "deepfake" in norm_weights:
+            w = norm_weights["deepfake"]
+            c = df_val * w
+            raw_score += c
+            reason = f"Anti-spoofing score: {df_val:.2f}"
+            if df_val > 0.7:
+                reason = "Possible synthetic speech detected"
+                warnings.append(reason)
+            contributions.append(self._feature("deepfake_detection", df_val, w, c, reason))
+            
+        if "speaker" in norm_weights:
+            w = norm_weights["speaker"]
+            c = spk_val * w
+            raw_score += c
+            reason = f"Speaker mismatch score: {spk_val:.2f}"
+            if spk_val > 0.5:
+                reason = "Claimed speaker mismatch"
+                warnings.append(reason)
+            contributions.append(self._feature("speaker_verification_mismatch", spk_val, w, c, reason))
+            
+        if "prosody" in norm_weights:
+            w = norm_weights["prosody"]
+            c = prs_val * w
+            raw_score += c
+            reason = f"Prosody anomaly score: {prs_val:.2f}"
+            if prs_val > 0.6:
+                reason = "Elevated acoustic/prosodic anomaly"
+            contributions.append(self._feature("prosody_acoustic_anomaly", prs_val, w, c, reason))
+            
+        if "context" in norm_weights:
+            w = norm_weights["context"]
+            c = ctx_val * w
+            raw_score += c
+            reason = f"Context score: {ctx_val:.2f}"
+            if ctx_val > 0.5:
+                reason = "High conversational urgency"
+                warnings.append(reason)
+            contributions.append(self._feature("conversational_context", ctx_val, w, c, reason))
+            
+        if "speaker" in norm_weights and "deepfake" in norm_weights:
+            if spk_val < 0.35 and df_val < 0.35:
+                explanation.append("Scenario: LOW RISK (Genuine speaker)")
+            elif spk_val >= 0.5 and df_val < 0.35:
+                explanation.append("Scenario: IDENTITY IMPERSONATION RISK (Human impersonator)")
+                raw_score += 0.40
+            elif spk_val < 0.35 and df_val >= 0.6:
+                explanation.append("Scenario: SYNTHETIC VOICE RISK (Cloned voice of claimed speaker)")
+                raw_score += 0.40
+            elif spk_val >= 0.5 and df_val >= 0.6:
+                explanation.append("Scenario: CRITICAL IMPERSONATION RISK (Cloned voice + identity mismatch)")
+                raw_score += 0.60
+
+        raw_score_100 = self._clamp(raw_score * 100)
+        
+        is_warming_up = (context.deepfake_result and context.deepfake_result.detector_status.value == "warming_up")
+        
+        if context.session_id:
+            sid = context.session_id
+            if sid in self.session_history:
+                prev = self.session_history[sid]
+                smoothed = 0.7 * raw_score_100 + 0.3 * prev
+                
+                if not is_warming_up:
+                    self.session_history[sid] = smoothed
+                    
+                raw_score_100 = smoothed
+                explanation.append(f"Temporal smoothing applied (prev={prev:.1f}, current={raw_score_100:.1f})")
+            else:
+                if not is_warming_up:
+                    self.session_history[sid] = raw_score_100
+                
+        level = self._level_for_voice(raw_score_100)
+        
+        action_map = {
+            "low": "allow",
+            "medium": "monitor",
+            "high": "warn",
+            "critical": "terminate"
+        }
+        action = action_map.get(level, "monitor")
+
+        return RiskResult(
+            score=self._round_score(raw_score_100),
+            level=level,
+            action=action,
+            contributions=contributions,
+            warnings=warnings,
+            explanation=explanation,
+            signal_status=signal_status
+        )
 
     def _new_beneficiary(self, txn) -> tuple[float, str]:
         if txn.is_new_beneficiary:

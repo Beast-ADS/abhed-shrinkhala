@@ -9,12 +9,17 @@ try:
 except ImportError:
     ort = None
 
+from pathlib import Path
 from app.schemas import CanonicalAudio, DeepfakeResult, DetectorStatus
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_AASIST_PATH = str(Path(__file__).resolve().parent.parent / "models" / "aasist-l.onnx")
+
 class AASISTInference:
-    def __init__(self, model_path: str = "backend/models/aasist-l.onnx", alpha: float = 0.3):
+    def __init__(self, model_path: Optional[str] = None, alpha: float = 0.3):
+        if model_path is None:
+            model_path = DEFAULT_AASIST_PATH
         self.model_path = model_path
         self.alpha = alpha
         self.session: Optional[ort.InferenceSession] = None
@@ -86,8 +91,12 @@ class AASISTInference:
             exp_logits = np.exp(logits[0] - np.max(logits[0]))
             probs = exp_logits / exp_logits.sum()
             
-            spoof_prob = float(probs[0])
-            genuine_prob = float(probs[1])
+            genuine_prob = float(probs[0])
+            spoof_prob = float(probs[1])
+            
+            if np.isnan(spoof_prob) or np.isnan(genuine_prob):
+                logger.error("Model returned NaN logits.")
+                return DeepfakeResult(detector_status=DetectorStatus.error)
             
             # EMA Smoothing
             if session_id not in self.smoothed_scores:
